@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow">
+    <title>映像カット尺 計算ツール v4</title>
+    <style>
+        :root {
+            --primary-color: #2563eb;
+            --danger-color: #ef4444;
+            --bg-color: #f8fafc;
+            --border-color: #cbd5e1;
+            --line-num-bg: #f1f5f9;
+        }
+        * { box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background-color: var(--bg-color);
+            color: #334155;
+            padding: 20px;
+            max-width: 1400px; /* 列が増えたので少し横幅を広げました */
+            margin: 0 auto;
+        }
+        h1 { font-size: 1.5rem; margin-bottom: 1rem; color: #1e293b; }
+        .container {
+            display: grid;
+            grid-template-columns: 350px 1fr;
+            gap: 20px;
+            align-items: start;
+        }
+        @media (max-width: 900px) {
+            .container { grid-template-columns: 1fr; }
+        }
+        
+        /* Input Panel */
+        .panel {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+            display: flex;
+            flex-direction: column;
+        }
+        .controls { margin-bottom: 15px; border-bottom: 1px solid #eee; padding-bottom: 10px; }
+        label { font-weight: bold; font-size: 0.9rem; display: block; margin-bottom: 5px;}
+        input[type="number"] { padding: 5px; width: 60px; margin-bottom: 10px; }
+
+        /* Radio Buttons */
+        .mode-selector {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 10px;
+            background: #f1f5f9;
+            padding: 5px;
+            border-radius: 4px;
+        }
+        .mode-selector label {
+            font-weight: normal;
+            font-size: 0.85rem;
+            margin: 0;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+        }
+        .mode-selector input { margin-right: 4px; }
+
+        /* Editor Area */
+        .editor-container {
+            position: relative;
+            border: 1px solid var(--border-color);
+            border-radius: 4px;
+            height: 300px;
+            display: flex;
+            margin-bottom: 20px;
+            background: white;
+            overflow: hidden;
+        }
+        .line-numbers {
+            width: 40px;
+            background-color: var(--line-num-bg);
+            border-right: 1px solid var(--border-color);
+            padding: 10px 5px;
+            text-align: right;
+            font-family: monospace;
+            font-size: 14px;
+            line-height: 1.5;
+            color: #94a3b8;
+            user-select: none;
+            overflow: hidden;
+        }
+        textarea {
+            border: none;
+            width: 100%;
+            height: 100%;
+            padding: 10px;
+            font-family: monospace;
+            font-size: 14px;
+            line-height: 1.5;
+            resize: none;
+            outline: none;
+            white-space: pre;
+            overflow-y: scroll;
+        }
+
+        button.btn-primary {
+            background-color: var(--primary-color);
+            color: white;
+            border: none;
+            padding: 12px;
+            border-radius: 4px;
+            cursor: pointer;
+            width: 100%;
+            font-weight: bold;
+            font-size: 1rem;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        button.btn-primary:hover { opacity: 0.9; }
+
+        button.btn-reset {
+            background-color: transparent;
+            color: var(--danger-color);
+            border: 1px solid var(--danger-color);
+            padding: 8px;
+            border-radius: 4px;
+            cursor: pointer;
+            width: 100%;
+            margin-top: 15px;
+            font-size: 0.9rem;
+        }
+        button.btn-reset:hover { background-color: #fef2f2; }
+
+        /* Output Table */
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.9rem;
+            white-space: nowrap; /* 表が崩れないように折り返し禁止 */
+        }
+        th, td {
+            border: 1px solid var(--border-color);
+            padding: 8px 12px;
+            text-align: left;
+        }
+        th { background-color: #f1f5f9; position: sticky; top: 0; z-index: 10;}
+        tr:nth-child(even) { background-color: #f8fafc; }
+        
+        .copy-btn {
+            font-size: 0.75rem;
+            padding: 2px 8px;
+            margin-left: 5px;
+            cursor: pointer;
+            border: 1px solid var(--border-color);
+            background: white;
+            border-radius: 3px;
+        }
+        .copy-btn:active { background: #e2e8f0; }
+        
+        /* Utility */
+        .total-display {
+            margin-top: 15px;
+            font-weight: bold;
+            background: #e0f2fe;
+            padding: 15px;
+            border-radius: 4px;
+            color: #0369a1;
+            text-align: center;
+        }
+        .note { font-size: 0.8rem; color: #64748b; margin-top: 5px; font-weight: normal;}
+    </style>
+</head>
+<body>
+
+    <h1>🎬 映像カット尺 計算ツール v4</h1>
+
+    <div class="container">
+        <div class="panel">
+            <div class="controls">
+                <label for="fps">フレームレート (FPS)</label>
+                <input type="number" id="fps" value="30" step="0.01">
+                
+                <label>入力形式を選択</label>
+                <div class="mode-selector">
+                    <label><input type="radio" name="inputMode" value="sec" checked onclick="updatePlaceholder()"> 秒数 (2.5)</label>
+                    <label><input type="radio" name="inputMode" value="frame" onclick="updatePlaceholder()"> フレーム (75)</label>
+                    <label><input type="radio" name="inputMode" value="sf" onclick="updatePlaceholder()"> S"F (2"15)</label>
+                </div>
+            </div>
+            
+            <label>データを入力 (1行に1カット)</label>
+            <div class="editor-container">
+                <div class="line-numbers" id="lineNumbers">1</div>
+                <textarea id="inputData" placeholder="5&#10;2.5&#10;3" oninput="updateLineNumbers()" onscroll="syncScroll()"></textarea>
+            </div>
+            
+            <button class="btn-primary" onclick="calculate()">計算する</button>
+
+            <div id="totalStats" class="total-display" style="display:none;"></div>
+
+            <button class="btn-reset" onclick="resetForm()">リセット</button>
+        </div>
+
+        <div class="panel" style="overflow-x: auto;">
+            <table id="resultTable">
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>入力値</th>
+                        <th>
+                            秒/累計 <button class="copy-btn" onclick="copyColumn(2)">Copy</button>
+                            <div class="note">2.5 / 10.5</div>
+                        </th>
+                        <th>
+                            Fr/累計 <button class="copy-btn" onclick="copyColumn(3)">Copy</button>
+                            <div class="note">75 / 315</div>
+                        </th>
+                        <th>
+                            S"F/累計 <button class="copy-btn" onclick="copyColumn(4)">Copy</button>
+                            <div class="note">2"15 / 10"15</div>
+                        </th>
+                        <th>
+                            S"FF / 累計FF <button class="copy-btn" onclick="copyColumn(5)">Copy</button>
+                            <div class="note">2"15F / 10"15F</div>
+                        </th>
+                    </tr>
+                </thead>
+                <tbody>
+                    </tbody>
+            </table>
+        </div>
+    </div>
+
+    <script>
+        window.onload = function() {
+            updatePlaceholder();
+            updateLineNumbers();
+        };
+
+        function updateLineNumbers() {
+            const textarea = document.getElementById('inputData');
+            const lineNumbersEle = document.getElementById('lineNumbers');
+            const lines = textarea.value.split('\n').length;
+            const count = Math.max(lines, 1);
+            lineNumbersEle.innerHTML = Array(count).fill(0).map((_, i) => i + 1).join('<br>');
+        }
+
+        function syncScroll() {
+            const textarea = document.getElementById('inputData');
+            const lineNumbersEle = document.getElementById('lineNumbers');
+            lineNumbersEle.scrollTop = textarea.scrollTop;
+        }
+
+        function updatePlaceholder() {
+            const mode = document.querySelector('input[name="inputMode"]:checked').value;
+            const textarea = document.getElementById('inputData');
+            if (mode === 'sec') textarea.placeholder = "例:\n5\n2.5\n3";
+            else if (mode === 'frame') textarea.placeholder = "例:\n150\n75\n90";
+            else if (mode === 'sf') textarea.placeholder = "例:\n5\"00\n2\"15\n3\"00";
+        }
+
+        function calculate() {
+            const fps = parseFloat(document.getElementById('fps').value);
+            const text = document.getElementById('inputData').value;
+            const mode = document.querySelector('input[name="inputMode"]:checked').value;
+            const lines = text.split('\n').filter(line => line.trim() !== '');
+            const tbody = document.querySelector('#resultTable tbody');
+            const totalStats = document.getElementById('totalStats');
+            
+            tbody.innerHTML = ''; 
+
+            let totalSeconds = 0;
+            let totalFrames = 0;
+            let cuts = [];
+
+            // 1. データ解析
+            lines.forEach((line, index) => {
+                let frames = 0;
+                let sec = 0;
+                let rawInput = line.trim();
+
+                try {
+                    if (mode === 'sec') {
+                        sec = parseFloat(rawInput);
+                        if (isNaN(sec)) throw new Error();
+                        frames = Math.round(sec * fps);
+                    } else if (mode === 'frame') {
+                        frames = parseInt(rawInput);
+                        if (isNaN(frames)) throw new Error();
+                        sec = frames / fps;
+                    } else if (mode === 'sf') {
+                        const match = rawInput.match(/(\d+)["'](\d+)/);
+                        if (match) {
+                            const s = parseInt(match[1]);
+                            const f = parseInt(match[2]);
+                            frames = (s * fps) + f;
+                            sec = frames / fps;
+                        } else {
+                            const s = parseFloat(rawInput);
+                            if (isNaN(s)) throw new Error();
+                            sec = s;
+                            frames = Math.round(s * fps);
+                        }
+                    }
+                    cuts.push({
+                        id: index + 1,
+                        inputRaw: rawInput,
+                        sec: sec,
+                        frames: frames
+                    });
+                    
+                    totalSeconds += sec;
+                    totalFrames += frames;
+
+                } catch (e) {
+                    console.error("Parse Error");
+                }
+            });
+
+            // 2. 累計計算と出力
+            let cumulativeFrames = 0;
+            let cumulativeSeconds = 0;
+
+            cuts.forEach(cut => {
+                cumulativeFrames += cut.frames;
+                cumulativeSeconds += cut.sec;
+
+                // A. 秒
+                const currentCumSec = Math.round(cumulativeSeconds * 1000) / 1000;
+                const fmt_sec_cum = `${cut.sec} / ${currentCumSec}`;
+
+                // B. Fr
+                const fmt_fr_cum = `${cut.frames} / ${cumulativeFrames}`;
+                
+                // C. S"F (標準)
+                const durTC = framesToSF(cut.frames, fps);
+                const cumTC = framesToSF(cumulativeFrames, fps);
+                const fmt_excel = `${durTC} / ${cumTC}`;
+
+                // D. S"F (単位F付き)
+                const fmt_excel_f = `${durTC}F / ${cumTC}F`;
+
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td>#${cut.id}</td>
+                    <td>${cut.inputRaw}</td>
+                    <td>${fmt_sec_cum}</td>
+                    <td>${fmt_fr_cum}</td>
+                    <td>${fmt_excel}</td>
+                    <td>${fmt_excel_f}</td>
+                `;
+                tbody.appendChild(tr);
+            });
+
+            // 合計表示
+            const totalSF = framesToSF(totalFrames, fps);
+            const displayTotalSec = Math.round(totalSeconds * 100) / 100;
+            
+            totalStats.style.display = 'block';
+            totalStats.innerHTML = `合計: ${displayTotalSec}秒 (${totalFrames}フレーム)<br><span style="font-size:1.2em">(${totalSF})</span>`;
+        }
+
+        function framesToSF(frames, fps) {
+            const s = Math.floor(frames / fps);
+            const f = Math.floor(frames % fps);
+            return `${s}"${f.toString().padStart(2, '0')}`;
+        }
+
+        function copyColumn(colIndex) {
+            const table = document.getElementById('resultTable');
+            let textToCopy = "";
+            for (let i = 1; i < table.rows.length; i++) {
+                textToCopy += table.rows[i].cells[colIndex].innerText + "\n";
+            }
+            navigator.clipboard.writeText(textToCopy).then(() => {
+                alert('コピーしました！');
+            });
+        }
+
+        function resetForm() {
+            if(confirm("入力をすべて消去しますか？")) {
+                document.getElementById('inputData').value = '';
+                document.querySelector('#resultTable tbody').innerHTML = '';
+                document.getElementById('totalStats').style.display = 'none';
+                updateLineNumbers();
+            }
+        }
+    </script>
+</body>
+</html>
